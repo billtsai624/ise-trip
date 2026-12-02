@@ -588,7 +588,7 @@ const yen=n=>{const r=Math.round(n);return (r<0?"-¥":"¥")+Math.abs(r).toLocale
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 function jstToday(){const d=new Date(Date.now()+9*3600e3);return d.toISOString().slice(0,10)}
 
-const MAX_PICK=50,MAX_VIDEO_MB=300,CHUNK=4*1024*1024;
+const MAX_PICK=50,CHUNK=8*1024*1024;
 /* ---------- State ---------- */
 const S={
   view:"plan",
@@ -672,7 +672,7 @@ function viewPhotos(){
   <h2>相簿</h2>${status}
   <form class="up" id="upForm" novalidate>
     <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*,video/*" multiple>${S.files.length?(S.files.length>=MAX_PICK?`已選滿 ${MAX_PICK} 個`:`已選 ${S.files.length} 個，點這裡再加選`):"點這裡選照片或影片"}</label>
-    <p class="daysum" style="margin:-6px 0 0">一次最多 ${MAX_PICK} 個（照片＋影片），手機一次只能選 10 個的話，可以分幾次加選。影片每支最多 ${MAX_VIDEO_MB} MB。${S.files.length?` <button type="button" class="btn mini" id="clearPick">全部清掉</button>`:""}</p>
+    <p class="daysum" style="margin:-6px 0 0">一次最多 ${MAX_PICK} 個（照片＋影片），手機一次只能選 10 個的話，可以分幾次加選。影片不限大小，大檔案上傳時請讓手機停在這個畫面。${S.files.length?` <button type="button" class="btn mini" id="clearPick">全部清掉</button>`:""}</p>
     ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv ${f.skip?"skip":""}" data-pv="${S.files.indexOf(f)}">${f.video?`<div class="vt">▶<small>${(f.file.size/1048576).toFixed(0)} MB</small></div>`:`<img src="${f.url}" alt="" loading="lazy">`}${f.dup?`<b>${f.skip?esc(f.dup):"仍上傳"}</b>`:""}${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}${dupSummary()}`:""}
     <label class="autobox"><input type="checkbox" id="pAuto" ${S.autoDay?"checked":""}><span>依照片拍攝日期自動分到每一天<br><small style="color:var(--muted)">讀不到拍攝日期的照片，放到下面選的那一天</small></span></label>
     <div class="f2">
@@ -683,7 +683,7 @@ function viewPhotos(){
     <div class="formfoot"><span class="status" id="upMsg"></span><button class="btn primary" type="submit" ${!API||S.uploading?"disabled":""}>${S.uploading?"上傳中…":"上傳"}</button></div>
   </form>
   ${S.photos.length>1?dupPanel():""}
-  ${S.photos.length?`<p class="hint">長按照片可以多選，手指按住滑過去能一次選很多張，點日期旁的圓圈可整天全選。</p>`+selBar():""}
+  ${S.photos.length?`<p class="hint">長按照片可以多選，手指按住滑過去能一次選很多張，點日期旁的圓圈可整天全選；選好後可以一起下載或刪除。</p>`+selBar():""}
   ${S.photos.length&&S.folderUrl?`<article class="blk stay" style="margin-bottom:18px"><span class="tag">打包下載</span><h3>全部 ${S.photos.length} 張照片</h3><ul><li>打開雲端硬碟資料夾</li><li>電腦：資料夾名稱旁「⋮」→「下載」，會自動壓成 ZIP</li><li>手機：右上角「⋮」→「下載」，或用 Google 雲端硬碟 App 開啟</li></ul><div class="acts"><a class="btn mini primary" href="${S.folderUrl}" target="_blank" rel="noopener">📁 打開相簿資料夾</a></div></article>`:""}
   ${S.photos.length?`<div id="album" class="album ${S.selMode?"selecting":""}">`+groups.map(g=>`<div class="pgroup"><h4><button type="button" class="dsel" data-dsel="${esc(g.items.map(x=>x.id).join(","))}" aria-label="選取這一天全部"></button><span>${esc(g.label)}</span><span class="cnt">${g.items.length} 個</span></h4><div class="pgrid">${g.items.map(x=>`<div class="ph ${S.sel.has(x.id)?"sel":""}" data-pid="${esc(x.id)}"><a href="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/view" target="_blank" rel="noopener" draggable="false"><img loading="lazy" draggable="false" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.fileId)}&sz=w600" alt="${esc(x.caption||(x.type==="video"?"影片":"照片"))}" onerror="this.style.visibility='hidden'"></a>${x.type==="video"?`<span class="play">▶ 影片</span>`:""}<span class="tick">✓</span><div class="cap"><b>${esc(x.by)}</b>${x.caption?"．"+esc(x.caption):""}</div></div>`).join("")}</div></div>`).join("")+`</div>`
   :`<div class="empty">還沒有照片。<br>選幾張照片上傳，大家就能在這裡一起看。</div>`}
@@ -1411,12 +1411,11 @@ document.addEventListener("change",async e=>{
   e.target.value="";
   const have=new Set(S.files.map(f=>f.file.name+"|"+f.file.size));
   let fresh=picked.filter(f=>!have.has(f.name+"|"+f.size));
-  const big=fresh.filter(f=>isVid(f)&&f.size>MAX_VIDEO_MB*1048576);fresh=fresh.filter(f=>!big.includes(f));
   const room=MAX_PICK-S.files.length,over=Math.max(0,fresh.length-room);fresh=fresh.slice(0,Math.max(0,room));
   const add=fresh.map(f=>({file:f,video:isVid(f),url:isVid(f)?"":URL.createObjectURL(f),date:undefined}));
   const list=S.files.concat(add);S.files=list;
   rerenderUp();
-  const notes=[];if(over)notes.push(`超過 ${MAX_PICK} 個，多的 ${over} 個沒有加進來`);if(big.length)notes.push(`${big.length} 支影片超過 ${MAX_VIDEO_MB} MB，沒有加進來`);
+  const notes=[];if(over)notes.push(`超過 ${MAX_PICK} 個，多的 ${over} 個沒有加進來`);
   if(notes.length){const m=document.getElementById("upMsg");if(m){m.textContent=notes.join("；");m.className="status err"}}
   for(const f of add){if(f.video){f.date=await videoDate(f.file);f.hash=""}else{f.date=await photoDate(f.file);try{f.hash=await hashOf(f.url)}catch(err){f.hash=""}}}
   if(S.files===list){markDups(list);rerenderUp();if(notes.length){const m=document.getElementById("upMsg");if(m){m.textContent=notes.join("；");m.className="status err"}}}
@@ -1446,7 +1445,8 @@ document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.tar
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
 /* ---------- Multi-select like Google Photos: long-press, drag to extend, tap date circle ---------- */
 function selBar(){
-  return `<div class="selbar ${S.selMode?"on":""}" id="selBar"><button type="button" class="x" id="selOff" aria-label="取消選取">✕</button><span class="n" id="selN">已選 ${S.sel.size} 個</span><button type="button" class="btn mini" id="selAll">全選</button><button type="button" class="btn mini primary" id="selDel">刪除</button></div>`;
+  return `<div class="selbar ${S.selMode?"on":""}" id="selBar"><button type="button" class="x" id="selOff" aria-label="取消選取">✕</button><span class="n" id="selN">已選 ${S.sel.size} 個</span><button type="button" class="btn mini" id="selAll">全選</button><button type="button" class="btn mini" id="selDl">下載</button><button type="button" class="btn mini primary" id="selDel">刪除</button></div>
+  <div class="sheet" id="dlSheet" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="dlTitle"><h3 id="dlTitle">下載</h3><div id="dlBody"></div><button class="btn" id="dlClose" type="button" style="width:100%;margin-top:12px">關閉</button></div></div>`;
 }
 function paintSel(){
   const al=document.getElementById("album"),bar=document.getElementById("selBar");if(!al)return;
@@ -1454,7 +1454,7 @@ function paintSel(){
   al.classList.toggle("selecting",S.selMode);if(bar)bar.classList.toggle("on",S.selMode);
   al.querySelectorAll(".ph").forEach(el=>el.classList.toggle("sel",S.sel.has(el.dataset.pid)));
   al.querySelectorAll(".dsel").forEach(b=>b.classList.toggle("all",b.dataset.dsel.split(",").every(i=>S.sel.has(i))));
-  const n=S.sel.size,del=document.getElementById("selDel"),all=document.getElementById("selAll");
+  const n=S.sel.size,del=document.getElementById("selDel"),all=document.getElementById("selAll"),dlb=document.getElementById("selDl");if(dlb)dlb.disabled=!n||S.selBusy;
   const N=document.getElementById("selN");if(N)N.textContent=S.selBusy?`正在刪除 ${n} 個…`:`已選 ${n} 個`;
   if(all)all.textContent=n&&n===S.photos.length?"全部取消":"全選";
   if(del){del.disabled=!n||S.selBusy;del.textContent=S.selSure?`確定刪除 ${n} 個？`:"刪除"}
@@ -1501,6 +1501,23 @@ document.addEventListener("click",async e=>{
   if(ds){const ids=ds.dataset.dsel.split(",");const all=ids.every(i=>S.sel.has(i));ids.forEach(i=>all?S.sel.delete(i):S.sel.add(i));S.selSure=false;if(!S.sel.size)exitSel();else paintSel();return}
   if(e.target.closest("#selOff")){exitSel();return}
   if(e.target.closest("#selAll")){S.sel=S.sel.size===S.photos.length?new Set():new Set(S.photos.map(p=>p.id));S.selSure=false;if(!S.sel.size)exitSel();else paintSel();return}
+  if(e.target.closest("#dlClose")||e.target.id==="dlSheet"){document.getElementById("dlSheet").hidden=true;return}
+  if(e.target.closest("#selDl")&&S.sel.size&&!S.selBusy){
+    const items=S.photos.filter(p=>S.sel.has(p.id)),sh=document.getElementById("dlSheet"),body=document.getElementById("dlBody");
+    const dl=id=>"https://drive.google.com/uc?export=download&id="+encodeURIComponent(id);
+    const link=(id,t)=>`<a class="btn" style="display:block;text-align:center;margin-top:8px" href="${dl(id)}" target="_blank" rel="noopener">${esc(t)}</a>`;
+    sh.hidden=false;
+    if(items.length===1){body.innerHTML=`<p class="sub">點下面的按鈕下載。</p>`+link(items[0].fileId,items[0].type==="video"?"下載這支影片":"下載這張照片");return}
+    body.innerHTML=`<p class="status">正在把 ${items.length} 個檔案打包成 ZIP…</p>`;
+    try{
+      const j=await apiPost({action:"zip",ids:items.map(p=>p.id)});
+      let h="";
+      if(j.url)h+=`<p class="sub">照片已打包好（${j.count} 張）。手機下載 ZIP 後，iPhone 在「檔案」App 點一下就會解壓縮。</p><a class="btn primary" style="display:block;text-align:center" href="${j.url}" target="_blank" rel="noopener">下載 ZIP（${j.count} 張）</a>`;
+      if(j.singles&&j.singles.length)h+=`<p class="sub" style="margin-top:14px">影片和太大的檔案要一個一個下載：</p>`+j.singles.map((id,i)=>link(id,`下載第 ${i+1} 個`)).join("");
+      body.innerHTML=h||`<p class="status err">沒有可以下載的檔案。</p>`;
+    }catch(err){body.innerHTML=`<p class="status err">打包沒有成功，請檢查網路後再試一次。</p>`}
+    return;
+  }
   if(e.target.closest("#selDel")&&S.sel.size&&!S.selBusy){
     if(!S.selSure){S.selSure=true;paintSel();return}
     const ids=[...S.sel];S.selBusy=true;S.selSure=false;paintSel();
