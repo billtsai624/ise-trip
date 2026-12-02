@@ -231,6 +231,14 @@ form.up{background:var(--surface);border:1px solid var(--line);border-radius:14p
 .autobox{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
 .autobox input{width:auto;margin-top:3px;accent-color:var(--accent)}
 .daysum{font-size:13px;color:var(--muted);margin:-4px 0 0}
+.pv{cursor:pointer}
+.pv.skip img{opacity:.35}
+.pv b{position:absolute;right:2px;top:2px;background:var(--accent);color:#fff;font:700 10px var(--f-body);border-radius:4px;padding:1px 4px}
+.dupbox{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:18px;display:grid;gap:10px}
+.dupgrp{display:flex;gap:6px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)}
+.dupgrp .pv{width:72px;height:72px}
+.dupgrp .pv img{width:72px;height:72px}
+.dupgrp .pv b.keep{background:var(--good)}
 .pgroup{margin-bottom:18px}
 .pgroup h4{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;color:var(--muted)}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -562,7 +570,7 @@ function jstToday(){const d=new Date(Date.now()+9*3600e3);return d.toISOString()
 const S={
   view:"plan",
   day:(()=>{const t=jstToday();const i=DAYS.findIndex(d=>d.date===t);return i>=0?i:ls.get("ise.day",0)})(),
-  expenses:[], photos:[], folderUrl:"", photoState:"loading", pendingPhoto:null, files:[], autoDay:true, uploading:false, dbState:"loading", db:null, readOnly:false, pendingDelete:null,
+  expenses:[], photos:[], folderUrl:"", photoState:"loading", pendingPhoto:null, files:[], autoDay:true, dup:null, uploading:false, dbState:"loading", db:null, readOnly:false, pendingDelete:null,
   rates:Object.assign({},DEFAULT_RATES,(ls.get("ise.rates",null)||{}).rates||{}), rateDate:(ls.get("ise.rates",null)||{}).date||"",
   settleCur:ls.get("ise.scur","TWD"),
   form:{title:"",amount:"",cur:ls.get("ise.cur","JPY"),payer:ls.get("ise.me","Bill"),split:[...NAMES],day:"",cat:"餐飲"}
@@ -641,7 +649,7 @@ function viewPhotos(){
   <h2>相簿</h2>${status}
   <form class="up" id="upForm" novalidate>
     <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*" multiple>${S.files.length?`已選 ${S.files.length} 張，點這裡重選`:"點這裡選照片（可一次選多張）"}</label>
-    ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv"><img src="${f.url}" alt="" loading="lazy">${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}`:""}
+    ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv ${f.skip?"skip":""}" data-pv="${S.files.indexOf(f)}"><img src="${f.url}" alt="" loading="lazy">${f.dup?`<b>${f.skip?esc(f.dup):"仍上傳"}</b>`:""}${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}${dupSummary()}`:""}
     <label class="autobox"><input type="checkbox" id="pAuto" ${S.autoDay?"checked":""}><span>依照片拍攝日期自動分到每一天<br><small style="color:var(--muted)">讀不到拍攝日期的照片，放到下面選的那一天</small></span></label>
     <div class="f2">
       <div class="field"><label for="pBy">誰上傳</label><select id="pBy">${NAMES.map(n=>`<option ${n===me?"selected":""}>${n}</option>`).join("")}</select></div>
@@ -650,6 +658,7 @@ function viewPhotos(){
     <div class="field"><label for="pCap">說明（可不填）</label><input id="pCap" maxlength="60" placeholder="例：夫婦岩夕陽"></div>
     <div class="formfoot"><span class="status" id="upMsg"></span><button class="btn primary" type="submit" ${!API||S.uploading?"disabled":""}>${S.uploading?"上傳中…":"上傳照片"}</button></div>
   </form>
+  ${S.photos.length>1?dupPanel():""}
   ${S.photos.length&&S.folderUrl?`<article class="blk stay" style="margin-bottom:18px"><span class="tag">打包下載</span><h3>全部 ${S.photos.length} 張照片</h3><ul><li>打開雲端硬碟資料夾</li><li>電腦：資料夾名稱旁「⋮」→「下載」，會自動壓成 ZIP</li><li>手機：右上角「⋮」→「下載」，或用 Google 雲端硬碟 App 開啟</li></ul><div class="acts"><a class="btn mini primary" href="${S.folderUrl}" target="_blank" rel="noopener">打開相簿資料夾</a></div></article>`:""}
   ${S.photos.length?groups.map(g=>`<div class="pgroup"><h4><span>${esc(g.label)}</span><span>${g.items.length} 張</span></h4><div class="pgrid">${g.items.map(x=>`<div class="ph"><a href="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.fileId)}&sz=w600" alt="${esc(x.caption||"照片")}"></a><div class="cap"><b>${esc(x.by)}</b>${x.caption?"．"+esc(x.caption):""}</div><button type="button" class="del ${S.pendingPhoto===x.id?"sure":""}" data-delphoto="${esc(x.id)}">${S.pendingPhoto===x.id?"確定刪除":"刪除"}</button></div>`).join("")}</div></div>`).join("")
   :`<div class="empty">還沒有照片。<br>選幾張照片上傳，大家就能在這裡一起看。</div>`}
@@ -1361,7 +1370,7 @@ document.addEventListener("click",e=>{
 function shrink(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{
   const M=1600,sc=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
   c.getContext("2d").drawImage(img,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",0.82))};img.src=r.result};r.readAsDataURL(file)})}
-function normPhoto(x){return {id:String(x.id||""),fileId:String(x.fileId||""),day:fixDay(x.day),by:String(x.by||""),caption:String(x.caption||""),createdAt:+x.createdAt||0}}
+function normPhoto(x){return {id:String(x.id||""),fileId:String(x.fileId||""),day:fixDay(x.day),by:String(x.by||""),caption:String(x.caption||""),createdAt:+x.createdAt||0,hash:String(x.hash||"")}}
 function applyPhotos(items){S.photos=(items||[]).map(normPhoto).filter(x=>x.id&&x.fileId).sort((a,b)=>(a.day||"").localeCompare(b.day||"")||a.createdAt-b.createdAt);S.photoState="live";if(S.view==="photos"&&!S.uploading){const ae=document.activeElement;if(!(ae&&ae.id==="pCap"))render()}}
 let ploading=false;
 async function refreshPhotos(){
@@ -1375,10 +1384,81 @@ document.addEventListener("change",async e=>{
   const fs=[...e.target.files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));S.files.forEach(f=>URL.revokeObjectURL(f.url));
   const list=fs.map(f=>({file:f,url:URL.createObjectURL(f),date:undefined}));S.files=list;
   rerenderUp();
-  for(const f of list){f.date=await photoDate(f.file)}
-  if(S.files===list)rerenderUp();
+  for(const f of list){f.date=await photoDate(f.file);try{f.hash=await hashOf(f.url)}catch(err){f.hash=""}}
+  if(S.files===list){markDups(list);rerenderUp()}
 });
 document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.target.checked;rerenderUp()}});
+document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
+/* ---------- Duplicate detection (difference hash, 64 bits) ---------- */
+const DUP_DIST=6;
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src})}
+async function hashOf(src){
+  const img=await loadImg(src),c=document.createElement("canvas");c.width=9;c.height=8;
+  const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,9,8);
+  const d=x.getImageData(0,0,9,8).data,g=[];for(let i=0;i<72;i++)g.push(d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114);
+  let h="";for(let r=0;r<8;r++){let n=0;for(let k=0;k<8;k++){n=n*2+(g[r*9+k]>g[r*9+k+1]?1:0);if(k%4===3){h+=n.toString(16);n=0}}}
+  return h;
+}
+const NB=[0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4];
+function dist(a,b){if(!a||!b||a.length!==b.length)return 99;let n=0;for(let i=0;i<a.length;i++)n+=NB[parseInt(a[i],16)^parseInt(b[i],16)];return n}
+const sameDay=(a,b)=>!a||!b||a===b;
+function markDups(list){
+  list.forEach(f=>{f.dup="";f.skip=false});
+  const ok=list.filter(f=>f.hash).sort((a,b)=>b.file.size-a.file.size);
+  const kept=[];
+  for(const f of ok){
+    if(S.photos.some(p=>dist(p.hash,f.hash)<=DUP_DIST&&sameDay(p.day,f.date))){f.dup="已在相簿";f.skip=true;continue}
+    if(kept.some(k=>dist(k.hash,f.hash)<=DUP_DIST&&sameDay(k.date,f.date))){f.dup="重複";f.skip=true;continue}
+    kept.push(f);
+  }
+}
+function dupSummary(){
+  const n=S.files.filter(f=>f.skip).length;
+  return n?`<p class="daysum">有 ${n} 張跟其他照片幾乎一樣，已標成不上傳（每組留畫質最好的一張）。點縮圖可以改成仍要上傳。</p>`:"";
+}
+function dupPanel(){
+  const D=S.dup;
+  if(!D)return `<div class="dupbox"><div><b>清理重複照片</b><p class="sub" style="margin:2px 0 0">找出相簿裡幾乎一樣的照片，每組保留最早上傳的一張。</p></div><button class="btn" type="button" id="dupScan">找出重複照片</button></div>`;
+  if(D.busy)return `<div class="dupbox"><b>清理重複照片</b><p class="status">${esc(D.msg)}</p></div>`;
+  if(!D.groups.length)return `<div class="dupbox"><b>清理重複照片</b><p class="status ok">${esc(D.msg||"沒有找到重複的照片。")}</p><button class="btn mini" type="button" id="dupClose">關閉</button></div>`;
+  const del=D.groups.flatMap(g=>g.filter(p=>!D.keep.has(p.id)));
+  return `<div class="dupbox"><div><b>找到 ${D.groups.length} 組重複照片</b><p class="sub" style="margin:2px 0 0">綠色「保留」的會留下，其他會刪掉。點縮圖可以改成保留。刪掉的照片會先進 Bill 雲端硬碟的垃圾桶，30 天內救得回來。</p></div>
+  ${D.groups.map(g=>`<div class="dupgrp">${g.map(p=>`<div class="pv ${D.keep.has(p.id)?"":"skip"}" data-dupk="${esc(p.id)}"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(p.fileId)}&sz=w200" alt=""><b class="${D.keep.has(p.id)?"keep":""}">${D.keep.has(p.id)?"保留":"刪除"}</b></div>`).join("")}</div>`).join("")}
+  <div class="formfoot"><button class="btn mini" type="button" id="dupClose">取消</button><button class="btn primary" type="button" id="dupDel" ${del.length?"":"disabled"}>${D.sure?`確定刪除 ${del.length} 張？`:`刪除 ${del.length} 張重複照片`}</button></div></div>`;
+}
+async function scanDups(){
+  S.dup={busy:true,msg:"正在比對照片…",groups:[],keep:new Set()};render();
+  const need=S.photos.filter(p=>!p.hash),found={};
+  for(let i=0;i<need.length;i+=8){
+    S.dup.msg=`正在分析舊照片 ${Math.min(i+8,need.length)}/${need.length}…`;render();
+    try{const j=await apiPost({action:"thumb",ids:need.slice(i,i+8).map(p=>p.fileId)});
+      for(const p of need.slice(i,i+8)){const b=j.thumbs&&j.thumbs[p.fileId];if(!b)continue;try{const h=await hashOf("data:image/jpeg;base64,"+b);p.hash=h;found[p.id]=h}catch(err){}}
+    }catch(err){}
+  }
+  if(Object.keys(found).length){try{const j=await apiPost({action:"sethash",hashes:found});applyPhotos(j.photos)}catch(err){}}
+  const ps=[...S.photos].filter(p=>p.hash).sort((a,b)=>a.createdAt-b.createdAt),used=new Set(),groups=[];
+  for(const p of ps){if(used.has(p.id))continue;const g=[p];
+    for(const q of ps)if(!used.has(q.id)&&q!==p&&q.day===p.day&&dist(p.hash,q.hash)<=DUP_DIST)g.push(q);
+    if(g.length>1){g.forEach(x=>used.add(x.id));groups.push(g)}}
+  const miss=S.photos.filter(p=>!p.hash).length;
+  S.dup={busy:false,groups,keep:new Set(groups.map(g=>g[0].id)),sure:false,msg:miss?`沒有找到重複的照片（有 ${miss} 張讀不到，沒有比對）。`:""};
+  render();
+}
+document.addEventListener("click",async e=>{
+  if(e.target.closest("#dupScan")){scanDups();return}
+  if(e.target.closest("#dupClose")){S.dup=null;render();return}
+  const k=e.target.closest("[data-dupk]");
+  if(k&&S.dup){const id=k.dataset.dupk;S.dup.keep.has(id)?S.dup.keep.delete(id):S.dup.keep.add(id);S.dup.sure=false;render();return}
+  if(e.target.closest("#dupDel")&&S.dup){
+    const ids=S.dup.groups.flatMap(g=>g.filter(p=>!S.dup.keep.has(p.id))).map(p=>p.id);
+    if(!ids.length)return;
+    if(!S.dup.sure){S.dup.sure=true;render();return}
+    S.dup={busy:true,msg:`正在刪除 ${ids.length} 張…`,groups:[],keep:new Set()};render();
+    try{const j=await apiPost({action:"delphotos",ids});S.dup={busy:false,groups:[],keep:new Set(),msg:`已刪除 ${ids.length} 張重複照片。`};applyPhotos(j.photos)}
+    catch(err){S.dup={busy:false,groups:[],keep:new Set(),msg:"刪除沒有成功，請檢查網路後再試一次。"}}
+    render();
+  }
+});
 function rerenderUp(){
   const g=id=>document.getElementById(id);if(!g("pBy")){render();return}
   const by=g("pBy").value,day=g("pDay").value,cap=g("pCap").value;
@@ -1424,13 +1504,14 @@ document.addEventListener("submit",async e=>{
   const by=document.getElementById("pBy").value,day=document.getElementById("pDay").value,caption=document.getElementById("pCap").value.trim();
   ls.set("ise.me",by);S.uploading=true;
   const btn=e.target.querySelector("button[type=submit]");btn.disabled=true;
-  const auto=S.autoDay,queue=[...S.files],failed=[];
+  const auto=S.autoDay,queue=S.files.filter(f=>!f.skip),failed=[];
+  if(!queue.length){msg.textContent="選的照片都是重複的，沒有要上傳的";msg.className="status err";S.uploading=false;btn.disabled=false;return}
   for(const f of queue)if(auto&&f.date===undefined)f.date=await photoDate(f.file);
   let done=0,next=0;const total=queue.length;
   const show=()=>{btn.textContent=`上傳中 ${done+failed.length}/${total}…`};show();
   const one=async f=>{
     const d=auto&&f.date?f.date:day;
-    const data=await shrink(f.file);const body={action:"photo",by,day:d,caption,data:data.split(",")[1],mime:"image/jpeg"};
+    const data=await shrink(f.file);const body={action:"photo",by,day:d,caption,data:data.split(",")[1],mime:"image/jpeg",hash:f.hash||""};
     try{return await apiPost(body)}catch(err){await new Promise(r=>setTimeout(r,1500));return apiPost(body)}
   };
   const worker=async()=>{while(next<queue.length){const f=queue[next++];
@@ -1438,9 +1519,10 @@ document.addEventListener("submit",async e=>{
     show()}};
   await Promise.all([worker(),worker(),worker()]);
   const fail=failed.length;
+  const skipped=S.files.filter(f=>f.skip).length;
   S.files.forEach(f=>{if(!failed.includes(f))URL.revokeObjectURL(f.url)});S.files=failed;S.uploading=false;
   await refreshPhotos();render();
-  const m=document.getElementById("upMsg");m.textContent=fail?`上傳 ${done} 張，${fail} 張失敗，已留在上面，再按一次「上傳照片」重傳`:`已上傳 ${done} 張`;m.className="status "+(fail?"err":"ok");
+  const m=document.getElementById("upMsg");m.textContent=fail?`上傳 ${done} 張，${fail} 張失敗，已留在上面，再按一次「上傳照片」重傳`:`已上傳 ${done} 張`+(skipped?`，跳過 ${skipped} 張重複照片`:"");m.className="status "+(fail?"err":"ok");
 });
 document.addEventListener("click",async e=>{
   const t=e.target.closest("[data-delphoto]");if(!t)return;
