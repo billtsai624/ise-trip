@@ -223,7 +223,14 @@ form.up{background:var(--surface);border:1px solid var(--line);border-radius:14p
 .pick{display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--line);border-radius:12px;padding:18px;color:var(--muted);font-size:16px;cursor:pointer;text-align:center}
 .pick input{position:absolute;width:1px;height:1px;opacity:0}
 .previews{display:flex;gap:6px;flex-wrap:wrap}
-.previews img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.previews{max-height:340px;overflow-y:auto}
+.pv{position:relative;width:64px;height:64px}
+.pv img{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block}
+.pv span{position:absolute;left:2px;bottom:2px;background:rgba(0,0,0,.62);color:#fff;font:700 10px var(--f-num);border-radius:4px;padding:1px 4px}
+.pv span.nd{background:var(--accent)}
+.autobox{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
+.autobox input{width:auto;margin-top:3px;accent-color:var(--accent)}
+.daysum{font-size:13px;color:var(--muted);margin:-4px 0 0}
 .pgroup{margin-bottom:18px}
 .pgroup h4{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;color:var(--muted)}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -555,7 +562,7 @@ function jstToday(){const d=new Date(Date.now()+9*3600e3);return d.toISOString()
 const S={
   view:"plan",
   day:(()=>{const t=jstToday();const i=DAYS.findIndex(d=>d.date===t);return i>=0?i:ls.get("ise.day",0)})(),
-  expenses:[], photos:[], folderUrl:"", photoState:"loading", pendingPhoto:null, files:[], uploading:false, dbState:"loading", db:null, readOnly:false, pendingDelete:null,
+  expenses:[], photos:[], folderUrl:"", photoState:"loading", pendingPhoto:null, files:[], autoDay:true, uploading:false, dbState:"loading", db:null, readOnly:false, pendingDelete:null,
   rates:Object.assign({},DEFAULT_RATES,(ls.get("ise.rates",null)||{}).rates||{}), rateDate:(ls.get("ise.rates",null)||{}).date||"",
   settleCur:ls.get("ise.scur","TWD"),
   form:{title:"",amount:"",cur:ls.get("ise.cur","JPY"),payer:ls.get("ise.me","Bill"),split:[...NAMES],day:"",cat:"餐飲"}
@@ -634,10 +641,11 @@ function viewPhotos(){
   <h2>相簿</h2>${status}
   <form class="up" id="upForm" novalidate>
     <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*" multiple>${S.files.length?`已選 ${S.files.length} 張，點這裡重選`:"點這裡選照片（可一次選多張）"}</label>
-    ${S.files.length?`<div class="previews">${S.files.map(f=>`<img src="${f.url}" alt="">`).join("")}</div>`:""}
+    ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv"><img src="${f.url}" alt="" loading="lazy">${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}`:""}
+    <label class="autobox"><input type="checkbox" id="pAuto" ${S.autoDay?"checked":""}><span>依照片拍攝日期自動分到每一天<br><small style="color:var(--muted)">讀不到拍攝日期的照片，放到下面選的那一天</small></span></label>
     <div class="f2">
       <div class="field"><label for="pBy">誰上傳</label><select id="pBy">${NAMES.map(n=>`<option ${n===me?"selected":""}>${n}</option>`).join("")}</select></div>
-      <div class="field"><label for="pDay">哪一天</label><select id="pDay">${DAYS.map((d,i)=>`<option value="${d.date}" ${i===S.day?"selected":""}>D${i+1} ${d.md}</option>`).join("")}</select></div>
+      <div class="field"><label for="pDay">${S.autoDay?"讀不到日期時放到":"哪一天"}</label><select id="pDay">${DAYS.map((d,i)=>`<option value="${d.date}" ${i===S.day?"selected":""}>D${i+1} ${d.md}</option>`).join("")}</select></div>
     </div>
     <div class="field"><label for="pCap">說明（可不填）</label><input id="pCap" maxlength="60" placeholder="例：夫婦岩夕陽"></div>
     <div class="formfoot"><span class="status" id="upMsg"></span><button class="btn primary" type="submit" ${!API||S.uploading?"disabled":""}>${S.uploading?"上傳中…":"上傳照片"}</button></div>
@@ -1364,11 +1372,51 @@ async function refreshPhotos(){
 }
 document.addEventListener("change",async e=>{
   if(e.target.id!=="fFiles")return;
-  const fs=[...e.target.files].slice(0,10);S.files.forEach(f=>URL.revokeObjectURL(f.url));
-  S.files=fs.map(f=>({file:f,url:URL.createObjectURL(f)}));
-  const by=document.getElementById("pBy").value,day=document.getElementById("pDay").value,cap=document.getElementById("pCap").value;
-  render();document.getElementById("pBy").value=by;document.getElementById("pDay").value=day;document.getElementById("pCap").value=cap;
+  const fs=[...e.target.files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));S.files.forEach(f=>URL.revokeObjectURL(f.url));
+  const list=fs.map(f=>({file:f,url:URL.createObjectURL(f),date:undefined}));S.files=list;
+  rerenderUp();
+  for(const f of list){f.date=await photoDate(f.file)}
+  if(S.files===list)rerenderUp();
 });
+document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.target.checked;rerenderUp()}});
+function rerenderUp(){
+  const g=id=>document.getElementById(id);if(!g("pBy")){render();return}
+  const by=g("pBy").value,day=g("pDay").value,cap=g("pCap").value;
+  render();g("pBy").value=by;g("pDay").value=day;g("pCap").value=cap;
+}
+function dayLabel(d){const i=DAYS.findIndex(x=>x.date===d);return i>=0?`D${i+1}`:d.slice(5).replace("-","/")}
+function daySummary(){
+  const c={};let nd=0,wait=0;for(const f of S.files){if(f.date===undefined)wait++;else if(f.date)c[f.date]=(c[f.date]||0)+1;else nd++}
+  if(wait)return `正在讀取拍攝日期…（${S.files.length-wait}/${S.files.length}）`;
+  const parts=Object.keys(c).sort().map(d=>{const i=DAYS.findIndex(x=>x.date===d);return (i>=0?`D${i+1} ${DAYS[i].md}`:d.slice(5).replace("-","/"))+`：${c[d]} 張`});
+  if(nd)parts.push(`無日期：${nd} 張`);return "共 "+S.files.length+" 張．"+parts.join("．");
+}
+/* Read capture date: JPEG EXIF DateTimeOriginal, else any EXIF-style date string (covers HEIC) */
+async function photoDate(file){
+  try{
+    const buf=await file.slice(0,524288).arrayBuffer(),v=new DataView(buf);
+    let raw=null;
+    if(v.byteLength>4&&v.getUint16(0)===0xFFD8){
+      let o=2;
+      while(o+10<v.byteLength){const m=v.getUint16(o);if((m&0xFF00)!==0xFF00)break;const len=v.getUint16(o+2);
+        if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){raw=exifDate(v,o+10);break}
+        if(m===0xFFDA)break;o+=2+len}
+    }
+    if(!raw){const txt=new TextDecoder("latin1").decode(new Uint8Array(buf));const m=txt.match(/(20\d\d):([01]\d):([0-3]\d) [0-2]\d:[0-5]\d:[0-5]\d/);if(m)raw=m[0]}
+    if(raw){const m=raw.match(/^(20\d\d):([01]\d):([0-3]\d)/);if(m&&m[2]!=="00"&&m[3]!=="00")return `${m[1]}-${m[2]}-${m[3]}`}
+  }catch(e){}
+  return null;
+}
+function exifDate(v,t){
+  if(t+8>v.byteLength)return null;
+  const le=v.getUint16(t)===0x4949,u16=o=>v.getUint16(o,le),u32=o=>v.getUint32(o,le);
+  const str=o=>{let s="";for(let i=0;i<19&&o+i<v.byteLength;i++)s+=String.fromCharCode(v.getUint8(o+i));return s};
+  const scan=(ifd,want)=>{const out={};if(ifd+2>v.byteLength)return out;const n=u16(ifd);
+    for(let i=0;i<n;i++){const e=ifd+2+i*12;if(e+12>v.byteLength)break;const tag=u16(e);if(want.includes(tag))out[tag]=tag===0x8769?t+u32(e+8):str(t+u32(e+8))}return out};
+  const ifd0=scan(t+u32(t+4),[0x0132,0x8769]);
+  if(ifd0[0x8769]){const ex=scan(ifd0[0x8769],[0x9003,0x9004]);if(ex[0x9003])return ex[0x9003];if(ex[0x9004])return ex[0x9004]}
+  return ifd0[0x0132]||null;
+}
 document.addEventListener("submit",async e=>{
   if(e.target.id!=="upForm")return;e.preventDefault();
   const msg=document.getElementById("upMsg");
@@ -1376,15 +1424,23 @@ document.addEventListener("submit",async e=>{
   const by=document.getElementById("pBy").value,day=document.getElementById("pDay").value,caption=document.getElementById("pCap").value.trim();
   ls.set("ise.me",by);S.uploading=true;
   const btn=e.target.querySelector("button[type=submit]");btn.disabled=true;
-  let done=0,fail=0;
-  for(const f of S.files){
-    btn.textContent=`上傳中 ${done+fail+1}/${S.files.length}…`;
-    try{const data=await shrink(f.file);const j=await apiPost({action:"photo",by,day,caption,data:data.split(",")[1],mime:"image/jpeg"});done++;S.photos=(j.photos||[]).map(normPhoto)}
-    catch(err){fail++}
-  }
-  S.files.forEach(f=>URL.revokeObjectURL(f.url));S.files=[];S.uploading=false;
+  const auto=S.autoDay,queue=[...S.files],failed=[];
+  for(const f of queue)if(auto&&f.date===undefined)f.date=await photoDate(f.file);
+  let done=0,next=0;const total=queue.length;
+  const show=()=>{btn.textContent=`上傳中 ${done+failed.length}/${total}…`};show();
+  const one=async f=>{
+    const d=auto&&f.date?f.date:day;
+    const data=await shrink(f.file);const body={action:"photo",by,day:d,caption,data:data.split(",")[1],mime:"image/jpeg"};
+    try{return await apiPost(body)}catch(err){await new Promise(r=>setTimeout(r,1500));return apiPost(body)}
+  };
+  const worker=async()=>{while(next<queue.length){const f=queue[next++];
+    try{const j=await one(f);done++;if(j&&j.photos)S.photos=(j.photos||[]).map(normPhoto)}catch(err){failed.push(f)}
+    show()}};
+  await Promise.all([worker(),worker(),worker()]);
+  const fail=failed.length;
+  S.files.forEach(f=>{if(!failed.includes(f))URL.revokeObjectURL(f.url)});S.files=failed;S.uploading=false;
   await refreshPhotos();render();
-  const m=document.getElementById("upMsg");m.textContent=fail?`上傳 ${done} 張，${fail} 張失敗，請再試一次`:`已上傳 ${done} 張`;m.className="status "+(fail?"err":"ok");
+  const m=document.getElementById("upMsg");m.textContent=fail?`上傳 ${done} 張，${fail} 張失敗，已留在上面，再按一次「上傳照片」重傳`:`已上傳 ${done} 張`;m.className="status "+(fail?"err":"ok");
 });
 document.addEventListener("click",async e=>{
   const t=e.target.closest("[data-delphoto]");if(!t)return;
