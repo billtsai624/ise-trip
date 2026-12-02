@@ -1390,7 +1390,7 @@ document.addEventListener("change",async e=>{
 document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.target.checked;rerenderUp()}});
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
 /* ---------- Duplicate detection (difference hash, 64 bits) ---------- */
-const DUP_DIST=6;
+const DUP_DIST=3;
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src})}
 async function hashOf(src){
   const img=await loadImg(src),c=document.createElement("canvas");c.width=9;c.height=8;
