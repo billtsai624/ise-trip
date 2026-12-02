@@ -1445,8 +1445,7 @@ document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.tar
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
 /* ---------- Multi-select like Google Photos: long-press, drag to extend, tap date circle ---------- */
 function selBar(){
-  return `<div class="selbar ${S.selMode?"on":""}" id="selBar"><button type="button" class="x" id="selOff" aria-label="取消選取">✕</button><span class="n" id="selN">已選 ${S.sel.size} 個</span><button type="button" class="btn mini" id="selAll">全選</button><button type="button" class="btn mini" id="selDl">下載</button><button type="button" class="btn mini primary" id="selDel">刪除</button></div>
-  <div class="sheet" id="dlSheet" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="dlTitle"><h3 id="dlTitle">下載</h3><div id="dlBody"></div><button class="btn" id="dlClose" type="button" style="width:100%;margin-top:12px">關閉</button></div></div>`;
+  return `<div class="selbar ${S.selMode?"on":""}" id="selBar"><button type="button" class="x" id="selOff" aria-label="取消選取">✕</button><span class="n" id="selN">已選 ${S.sel.size} 個</span><button type="button" class="btn mini" id="selAll">全選</button><button type="button" class="btn mini" id="selDl">下載</button><button type="button" class="btn mini primary" id="selDel">刪除</button></div>`;
 }
 function paintSel(){
   const al=document.getElementById("album"),bar=document.getElementById("selBar");if(!al)return;
@@ -1503,7 +1502,9 @@ document.addEventListener("click",async e=>{
   if(e.target.closest("#selAll")){S.sel=S.sel.size===S.photos.length?new Set():new Set(S.photos.map(p=>p.id));S.selSure=false;if(!S.sel.size)exitSel();else paintSel();return}
   if(e.target.closest("#dlClose")||e.target.id==="dlSheet"){document.getElementById("dlSheet").hidden=true;return}
   if(e.target.closest("#selDl")&&S.sel.size&&!S.selBusy){
-    const items=S.photos.filter(p=>S.sel.has(p.id)),sh=document.getElementById("dlSheet"),body=document.getElementById("dlBody");
+    let sh=document.getElementById("dlSheet");
+    if(!sh){sh=document.createElement("div");sh.className="sheet";sh.id="dlSheet";sh.hidden=true;sh.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="dlTitle"><h3 id="dlTitle">下載</h3><div id="dlBody"></div><button class="btn" id="dlClose" type="button" style="width:100%;margin-top:12px">關閉</button></div>`;document.body.appendChild(sh)}
+    const items=S.photos.filter(p=>S.sel.has(p.id)),body=document.getElementById("dlBody");
     const dl=id=>"https://drive.google.com/uc?export=download&id="+encodeURIComponent(id);
     const link=(id,t)=>`<a class="btn" style="display:block;text-align:center;margin-top:8px" href="${dl(id)}" target="_blank" rel="noopener">${esc(t)}</a>`;
     sh.hidden=false;
