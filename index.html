@@ -234,6 +234,11 @@ form.up{background:var(--surface);border:1px solid var(--line);border-radius:14p
 .pv{cursor:pointer}
 .vt{width:100%;height:100%;border-radius:8px;background:var(--ink);color:var(--bg);display:grid;place-items:center;align-content:center;font-size:20px;line-height:1}
 .vt small{font:600 10px var(--f-num);margin-top:3px}
+.selbar{position:sticky;top:60px;z-index:5;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:14px}
+.ph.sel a{outline:3px solid var(--accent);outline-offset:-3px}
+.ph .tick{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;font:700 13px var(--f-num);pointer-events:none}
+.ph.sel .tick{background:var(--accent);border-color:var(--accent)}
+.pgroup h4 .btn{font-size:12px;padding:3px 9px}
 .ph .play{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;border-radius:6px;padding:2px 6px;pointer-events:none}
 .pv.skip img{opacity:.35}
 .pv b{position:absolute;right:2px;top:2px;background:var(--accent);color:#fff;font:700 10px var(--f-body);border-radius:4px;padding:1px 4px}
@@ -574,7 +579,7 @@ const MAX_PICK=50,MAX_VIDEO_MB=300,CHUNK=4*1024*1024;
 const S={
   view:"plan",
   day:(()=>{const t=jstToday();const i=DAYS.findIndex(d=>d.date===t);return i>=0?i:ls.get("ise.day",0)})(),
-  expenses:[], photos:[], folderUrl:"", photoState:"loading", pendingPhoto:null, files:[], autoDay:true, dup:null, uploading:false, dbState:"loading", db:null, readOnly:false, pendingDelete:null,
+  expenses:[], photos:[], folderUrl:"", photoState:"loading", pendingPhoto:null, files:[], autoDay:true, dup:null, selMode:false, sel:new Set(), selSure:false, selBusy:false, uploading:false, dbState:"loading", db:null, readOnly:false, pendingDelete:null,
   rates:Object.assign({},DEFAULT_RATES,(ls.get("ise.rates",null)||{}).rates||{}), rateDate:(ls.get("ise.rates",null)||{}).date||"",
   settleCur:ls.get("ise.scur","TWD"),
   form:{title:"",amount:"",cur:ls.get("ise.cur","JPY"),payer:ls.get("ise.me","Bill"),split:[...NAMES],day:"",cat:"餐飲"}
@@ -664,8 +669,9 @@ function viewPhotos(){
     <div class="formfoot"><span class="status" id="upMsg"></span><button class="btn primary" type="submit" ${!API||S.uploading?"disabled":""}>${S.uploading?"上傳中…":"上傳"}</button></div>
   </form>
   ${S.photos.length>1?dupPanel():""}
+  ${S.photos.length?selBar():""}
   ${S.photos.length&&S.folderUrl?`<article class="blk stay" style="margin-bottom:18px"><span class="tag">打包下載</span><h3>全部 ${S.photos.length} 張照片</h3><ul><li>打開雲端硬碟資料夾</li><li>電腦：資料夾名稱旁「⋮」→「下載」，會自動壓成 ZIP</li><li>手機：右上角「⋮」→「下載」，或用 Google 雲端硬碟 App 開啟</li></ul><div class="acts"><a class="btn mini primary" href="${S.folderUrl}" target="_blank" rel="noopener">打開相簿資料夾</a></div></article>`:""}
-  ${S.photos.length?groups.map(g=>`<div class="pgroup"><h4><span>${esc(g.label)}</span><span>${g.items.length} 張</span></h4><div class="pgrid">${g.items.map(x=>`<div class="ph"><a href="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.fileId)}&sz=w600" alt="${esc(x.caption||(x.type==="video"?"影片":"照片"))}" onerror="this.style.visibility='hidden'"></a>${x.type==="video"?`<span class="play">▶ 影片</span>`:""}<div class="cap"><b>${esc(x.by)}</b>${x.caption?"．"+esc(x.caption):""}</div><button type="button" class="del ${S.pendingPhoto===x.id?"sure":""}" data-delphoto="${esc(x.id)}">${S.pendingPhoto===x.id?"確定刪除":"刪除"}</button></div>`).join("")}</div></div>`).join("")
+  ${S.photos.length?groups.map(g=>`<div class="pgroup"><h4><span>${esc(g.label)}</span><span>${S.selMode?`<button type="button" class="btn" data-selday="${esc(g.items.map(x=>x.id).join(","))}">${g.items.every(x=>S.sel.has(x.id))?"取消這天":"全選這天"}</button>`:`${g.items.length} 個`}</span></h4><div class="pgrid">${g.items.map(x=>`<div class="ph ${S.selMode&&S.sel.has(x.id)?"sel":""}" ${S.selMode?`data-selp="${esc(x.id)}"`:""}><a href="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.fileId)}&sz=w600" alt="${esc(x.caption||(x.type==="video"?"影片":"照片"))}" onerror="this.style.visibility='hidden'"></a>${x.type==="video"?`<span class="play">▶ 影片</span>`:""}${S.selMode?`<span class="tick">${S.sel.has(x.id)?"✓":""}</span>`:""}<div class="cap"><b>${esc(x.by)}</b>${x.caption?"．"+esc(x.caption):""}</div>${S.selMode?"":`<button type="button" class="del ${S.pendingPhoto===x.id?"sure":""}" data-delphoto="${esc(x.id)}">${S.pendingPhoto===x.id?"確定刪除":"刪除"}</button>`}</div>`).join("")}</div></div>`).join("")
   :`<div class="empty">還沒有照片。<br>選幾張照片上傳，大家就能在這裡一起看。</div>`}
   </section>`;
 }
@@ -1424,6 +1430,28 @@ async function uploadVideo(f,meta,onPct){
 }
 document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.target.checked;rerenderUp()}});
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
+/* ---------- Batch delete ---------- */
+function selBar(){
+  if(!S.selMode)return `<div class="selbar"><span class="status">要一次刪很多張？</span><button type="button" class="btn mini" id="selOn">選取刪除</button></div>`;
+  const n=S.sel.size;
+  return `<div class="selbar"><span class="status">${S.selBusy?`正在刪除 ${n} 個…`:`已選 ${n} 個．點照片勾選`}</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn mini" id="selAll">${n===S.photos.length?"全部取消":"全選"}</button><button type="button" class="btn mini" id="selOff">完成</button><button type="button" class="btn mini primary" id="selDel" ${n&&!S.selBusy?"":"disabled"}>${S.selSure?`確定刪除 ${n} 個？`:`刪除 ${n} 個`}</button></span></div>`;
+}
+document.addEventListener("click",async e=>{
+  if(e.target.closest("#selOn")){S.selMode=true;S.sel=new Set();S.selSure=false;render();return}
+  if(e.target.closest("#selOff")){S.selMode=false;S.sel=new Set();S.selSure=false;render();return}
+  if(e.target.closest("#selAll")){S.sel=S.sel.size===S.photos.length?new Set():new Set(S.photos.map(p=>p.id));S.selSure=false;render();return}
+  const dy=e.target.closest("[data-selday]");
+  if(dy){const ids=dy.dataset.selday.split(",");const all=ids.every(i=>S.sel.has(i));ids.forEach(i=>all?S.sel.delete(i):S.sel.add(i));S.selSure=false;render();return}
+  const ph=e.target.closest("[data-selp]");
+  if(ph&&S.selMode){e.preventDefault();const id=ph.dataset.selp;S.sel.has(id)?S.sel.delete(id):S.sel.add(id);S.selSure=false;render();return}
+  if(e.target.closest("#selDel")&&S.sel.size&&!S.selBusy){
+    if(!S.selSure){S.selSure=true;render();return}
+    const ids=[...S.sel];S.selBusy=true;render();
+    try{const j=await apiPost({action:"delphotos",ids});S.selMode=false;S.sel=new Set();applyPhotos(j.photos)}
+    catch(err){}
+    S.selBusy=false;S.selSure=false;render();
+  }
+});
 /* ---------- Duplicate detection (difference hash, 64 bits) ---------- */
 const DUP_DIST=12;
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src})}
