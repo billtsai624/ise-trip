@@ -222,6 +222,10 @@ nav.tabs .in{max-width:620px;margin:0 auto;display:grid;grid-template-columns:re
 form.up{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:12px;margin-bottom:18px}
 .pick{display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--line);border-radius:12px;padding:18px;color:var(--muted);font-size:16px;cursor:pointer;text-align:center}
 .pick input{position:absolute;width:1px;height:1px;opacity:0}
+.picks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.picks .pick{flex-direction:column;gap:2px;padding:14px 6px;font-size:15px;position:relative}
+.picks .pick small{font-size:11px;color:var(--muted)}
+.pickn{margin:0;font-size:14px;font-weight:700;color:var(--ink)}
 .previews{display:flex;gap:6px;flex-wrap:wrap}
 .previews{max-height:340px;overflow-y:auto}
 .pv{position:relative;width:64px;height:64px}
@@ -671,8 +675,13 @@ function viewPhotos(){
   return `<section class="view">
   <h2>相簿</h2>${status}
   <form class="up" id="upForm" novalidate>
-    <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*,video/*" multiple>${S.files.length?(S.files.length>=MAX_PICK?`已選滿 ${MAX_PICK} 個`:`已選 ${S.files.length} 個，點這裡再加選`):"點這裡選照片或影片"}</label>
-    <p class="daysum" style="margin:-6px 0 0">一次最多 ${MAX_PICK} 個（照片＋影片），手機一次只能選 10 個的話，可以分幾次加選。影片不限大小，大檔案上傳時請讓手機停在這個畫面。${S.files.length?` <button type="button" class="btn mini" id="clearPick">全部清掉</button>`:""}</p>
+    ${S.files.length?`<p class="pickn">${S.files.length>=MAX_PICK?`已選滿 ${MAX_PICK} 個`:`已選 ${S.files.length} 個，可以繼續加選`}</p>`:""}
+    <div class="picks">
+      <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*" multiple>🖼️ 選照片</label>
+      <label class="pick" for="fVids"><input id="fVids" type="file" accept="video/*" multiple>🎬 選影片</label>
+      <label class="pick" for="fAny"><input id="fAny" type="file" multiple>📂 從檔案選<small>不限 10 張</small></label>
+    </div>
+    <p class="daysum" style="margin:-6px 0 0">一次最多 ${MAX_PICK} 個（照片＋影片），可以分幾次加選。手機只讓你選 10 張或看不到影片時，請用「從檔案選」。影片不限大小，大檔案上傳時請讓手機停在這個畫面。${S.files.length?` <button type="button" class="btn mini" id="clearPick">全部清掉</button>`:""}</p>
     ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv ${f.skip?"skip":""}" data-pv="${S.files.indexOf(f)}">${f.video?`<div class="vt">▶<small>${(f.file.size/1048576).toFixed(0)} MB</small></div>`:`<img src="${f.url}" alt="" loading="lazy">`}${f.dup?`<b>${f.skip?esc(f.dup):"仍上傳"}</b>`:""}${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}${dupSummary()}`:""}
     <label class="autobox"><input type="checkbox" id="pAuto" ${S.autoDay?"checked":""}><span>依照片拍攝日期自動分到每一天<br><small style="color:var(--muted)">讀不到拍攝日期的照片，放到下面選的那一天</small></span></label>
     <div class="f2">
@@ -1405,7 +1414,7 @@ async function refreshPhotos(){
   finally{ploading=false}
 }
 document.addEventListener("change",async e=>{
-  if(e.target.id!=="fFiles")return;
+  if(!["fFiles","fVids","fAny"].includes(e.target.id))return;
   const isVid=f=>/^video\//.test(f.type)||/\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name);
   const picked=[...e.target.files].filter(f=>isVid(f)||/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
   e.target.value="";
