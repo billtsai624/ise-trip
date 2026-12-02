@@ -232,6 +232,9 @@ form.up{background:var(--surface);border:1px solid var(--line);border-radius:14p
 .autobox input{width:auto;margin-top:3px;accent-color:var(--accent)}
 .daysum{font-size:13px;color:var(--muted);margin:-4px 0 0}
 .pv{cursor:pointer}
+.vt{width:100%;height:100%;border-radius:8px;background:var(--ink);color:var(--bg);display:grid;place-items:center;align-content:center;font-size:20px;line-height:1}
+.vt small{font:600 10px var(--f-num);margin-top:3px}
+.ph .play{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;border-radius:6px;padding:2px 6px;pointer-events:none}
 .pv.skip img{opacity:.35}
 .pv b{position:absolute;right:2px;top:2px;background:var(--accent);color:#fff;font:700 10px var(--f-body);border-radius:4px;padding:1px 4px}
 .dupbox{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:18px;display:grid;gap:10px}
@@ -566,6 +569,7 @@ const yen=n=>{const r=Math.round(n);return (r<0?"-¥":"¥")+Math.abs(r).toLocale
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 function jstToday(){const d=new Date(Date.now()+9*3600e3);return d.toISOString().slice(0,10)}
 
+const MAX_PICK=50,MAX_VIDEO_MB=300,CHUNK=4*1024*1024;
 /* ---------- State ---------- */
 const S={
   view:"plan",
@@ -648,19 +652,20 @@ function viewPhotos(){
   return `<section class="view">
   <h2>相簿</h2>${status}
   <form class="up" id="upForm" novalidate>
-    <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*" multiple>${S.files.length?`已選 ${S.files.length} 張，點這裡重選`:"點這裡選照片（可一次選多張）"}</label>
-    ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv ${f.skip?"skip":""}" data-pv="${S.files.indexOf(f)}"><img src="${f.url}" alt="" loading="lazy">${f.dup?`<b>${f.skip?esc(f.dup):"仍上傳"}</b>`:""}${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}${dupSummary()}`:""}
+    <label class="pick" for="fFiles"><input id="fFiles" type="file" accept="image/*,video/*" multiple>${S.files.length?(S.files.length>=MAX_PICK?`已選滿 ${MAX_PICK} 個`:`已選 ${S.files.length} 個，點這裡再加選`):"點這裡選照片或影片"}</label>
+    <p class="daysum" style="margin:-6px 0 0">一次最多 ${MAX_PICK} 個（照片＋影片），手機一次只能選 10 個的話，可以分幾次加選。影片每支最多 ${MAX_VIDEO_MB} MB。${S.files.length?` <button type="button" class="btn mini" id="clearPick">全部清掉</button>`:""}</p>
+    ${S.files.length?`<div class="previews">${S.files.map(f=>`<div class="pv ${f.skip?"skip":""}" data-pv="${S.files.indexOf(f)}">${f.video?`<div class="vt">▶<small>${(f.file.size/1048576).toFixed(0)} MB</small></div>`:`<img src="${f.url}" alt="" loading="lazy">`}${f.dup?`<b>${f.skip?esc(f.dup):"仍上傳"}</b>`:""}${S.autoDay?(f.date===undefined?`<span>…</span>`:f.date?`<span>${esc(dayLabel(f.date))}</span>`:`<span class="nd">無日期</span>`):""}</div>`).join("")}</div>${S.autoDay?`<p class="daysum">${esc(daySummary())}</p>`:""}${dupSummary()}`:""}
     <label class="autobox"><input type="checkbox" id="pAuto" ${S.autoDay?"checked":""}><span>依照片拍攝日期自動分到每一天<br><small style="color:var(--muted)">讀不到拍攝日期的照片，放到下面選的那一天</small></span></label>
     <div class="f2">
       <div class="field"><label for="pBy">誰上傳</label><select id="pBy">${NAMES.map(n=>`<option ${n===me?"selected":""}>${n}</option>`).join("")}</select></div>
       <div class="field"><label for="pDay">${S.autoDay?"讀不到日期時放到":"哪一天"}</label><select id="pDay">${DAYS.map((d,i)=>`<option value="${d.date}" ${i===S.day?"selected":""}>D${i+1} ${d.md}</option>`).join("")}</select></div>
     </div>
     <div class="field"><label for="pCap">說明（可不填）</label><input id="pCap" maxlength="60" placeholder="例：夫婦岩夕陽"></div>
-    <div class="formfoot"><span class="status" id="upMsg"></span><button class="btn primary" type="submit" ${!API||S.uploading?"disabled":""}>${S.uploading?"上傳中…":"上傳照片"}</button></div>
+    <div class="formfoot"><span class="status" id="upMsg"></span><button class="btn primary" type="submit" ${!API||S.uploading?"disabled":""}>${S.uploading?"上傳中…":"上傳"}</button></div>
   </form>
   ${S.photos.length>1?dupPanel():""}
   ${S.photos.length&&S.folderUrl?`<article class="blk stay" style="margin-bottom:18px"><span class="tag">打包下載</span><h3>全部 ${S.photos.length} 張照片</h3><ul><li>打開雲端硬碟資料夾</li><li>電腦：資料夾名稱旁「⋮」→「下載」，會自動壓成 ZIP</li><li>手機：右上角「⋮」→「下載」，或用 Google 雲端硬碟 App 開啟</li></ul><div class="acts"><a class="btn mini primary" href="${S.folderUrl}" target="_blank" rel="noopener">打開相簿資料夾</a></div></article>`:""}
-  ${S.photos.length?groups.map(g=>`<div class="pgroup"><h4><span>${esc(g.label)}</span><span>${g.items.length} 張</span></h4><div class="pgrid">${g.items.map(x=>`<div class="ph"><a href="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.fileId)}&sz=w600" alt="${esc(x.caption||"照片")}"></a><div class="cap"><b>${esc(x.by)}</b>${x.caption?"．"+esc(x.caption):""}</div><button type="button" class="del ${S.pendingPhoto===x.id?"sure":""}" data-delphoto="${esc(x.id)}">${S.pendingPhoto===x.id?"確定刪除":"刪除"}</button></div>`).join("")}</div></div>`).join("")
+  ${S.photos.length?groups.map(g=>`<div class="pgroup"><h4><span>${esc(g.label)}</span><span>${g.items.length} 張</span></h4><div class="pgrid">${g.items.map(x=>`<div class="ph"><a href="https://drive.google.com/file/d/${encodeURIComponent(x.fileId)}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(x.fileId)}&sz=w600" alt="${esc(x.caption||(x.type==="video"?"影片":"照片"))}" onerror="this.style.visibility='hidden'"></a>${x.type==="video"?`<span class="play">▶ 影片</span>`:""}<div class="cap"><b>${esc(x.by)}</b>${x.caption?"．"+esc(x.caption):""}</div><button type="button" class="del ${S.pendingPhoto===x.id?"sure":""}" data-delphoto="${esc(x.id)}">${S.pendingPhoto===x.id?"確定刪除":"刪除"}</button></div>`).join("")}</div></div>`).join("")
   :`<div class="empty">還沒有照片。<br>選幾張照片上傳，大家就能在這裡一起看。</div>`}
   </section>`;
 }
@@ -1370,7 +1375,7 @@ document.addEventListener("click",e=>{
 function shrink(file){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{
   const M=1600,sc=Math.min(1,M/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
   c.getContext("2d").drawImage(img,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",0.82))};img.src=r.result};r.readAsDataURL(file)})}
-function normPhoto(x){return {id:String(x.id||""),fileId:String(x.fileId||""),day:fixDay(x.day),by:String(x.by||""),caption:String(x.caption||""),createdAt:+x.createdAt||0,hash:String(x.hash||"")}}
+function normPhoto(x){return {id:String(x.id||""),fileId:String(x.fileId||""),day:fixDay(x.day),by:String(x.by||""),caption:String(x.caption||""),createdAt:+x.createdAt||0,hash:String(x.hash||""),type:String(x.type||"")}}
 function applyPhotos(items){S.photos=(items||[]).map(normPhoto).filter(x=>x.id&&x.fileId).sort((a,b)=>(a.day||"").localeCompare(b.day||"")||a.createdAt-b.createdAt);S.photoState="live";if(S.view==="photos"&&!S.uploading){const ae=document.activeElement;if(!(ae&&ae.id==="pCap"))render()}}
 let ploading=false;
 async function refreshPhotos(){
@@ -1381,16 +1386,46 @@ async function refreshPhotos(){
 }
 document.addEventListener("change",async e=>{
   if(e.target.id!=="fFiles")return;
-  const fs=[...e.target.files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));S.files.forEach(f=>URL.revokeObjectURL(f.url));
-  const list=fs.map(f=>({file:f,url:URL.createObjectURL(f),date:undefined}));S.files=list;
+  const isVid=f=>/^video\//.test(f.type)||/\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name);
+  const picked=[...e.target.files].filter(f=>isVid(f)||/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
+  e.target.value="";
+  const have=new Set(S.files.map(f=>f.file.name+"|"+f.file.size));
+  let fresh=picked.filter(f=>!have.has(f.name+"|"+f.size));
+  const big=fresh.filter(f=>isVid(f)&&f.size>MAX_VIDEO_MB*1048576);fresh=fresh.filter(f=>!big.includes(f));
+  const room=MAX_PICK-S.files.length,over=Math.max(0,fresh.length-room);fresh=fresh.slice(0,Math.max(0,room));
+  const add=fresh.map(f=>({file:f,video:isVid(f),url:isVid(f)?"":URL.createObjectURL(f),date:undefined}));
+  const list=S.files.concat(add);S.files=list;
   rerenderUp();
-  for(const f of list){f.date=await photoDate(f.file);try{f.hash=await hashOf(f.url)}catch(err){f.hash=""}}
-  if(S.files===list){markDups(list);rerenderUp()}
+  const notes=[];if(over)notes.push(`超過 ${MAX_PICK} 個，多的 ${over} 個沒有加進來`);if(big.length)notes.push(`${big.length} 支影片超過 ${MAX_VIDEO_MB} MB，沒有加進來`);
+  if(notes.length){const m=document.getElementById("upMsg");if(m){m.textContent=notes.join("；");m.className="status err"}}
+  for(const f of add){if(f.video){f.date=await videoDate(f.file);f.hash=""}else{f.date=await photoDate(f.file);try{f.hash=await hashOf(f.url)}catch(err){f.hash=""}}}
+  if(S.files===list){markDups(list);rerenderUp();if(notes.length){const m=document.getElementById("upMsg");if(m){m.textContent=notes.join("；");m.className="status err"}}}
 });
+document.addEventListener("click",e=>{if(e.target.closest("#clearPick")&&!S.uploading){e.preventDefault();S.files.forEach(f=>f.url&&URL.revokeObjectURL(f.url));S.files=[];rerenderUp()}});
+/* Video capture date from the QuickTime/MP4 'mvhd' box (seconds since 1904, UTC); shown as Japan date */
+async function videoDate(file){
+  const scan=async(a,b)=>{const u=new Uint8Array(await file.slice(a,b).arrayBuffer());
+    for(let i=4;i+16<u.length;i++){if(u[i]===0x6d&&u[i+1]===0x76&&u[i+2]===0x68&&u[i+3]===0x64){const v=new DataView(u.buffer,u.byteOffset+i+4);
+      const sec=v.getUint8(0)===1?Number(v.getBigUint64(4)):v.getUint32(4);if(sec>3e9){return new Date((sec-2082844800)*1000+9*3600e3).toISOString().slice(0,10)}}}
+    return null};
+  try{return await scan(0,1048576)||(file.size>1048576?await scan(Math.max(0,file.size-4194304),file.size):null)}catch(e){return null}
+}
+function b64(buf){const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+async function uploadVideo(f,meta,onPct){
+  const st=await apiPost({action:"vstart",...meta,name:f.file.name,mime:f.file.type||"video/mp4",size:f.file.size});
+  let off=0,last=null;
+  while(off<f.file.size){
+    const end=Math.min(off+CHUNK,f.file.size),data=b64(await f.file.slice(off,end).arrayBuffer());
+    const body={action:"vchunk",id:st.id,offset:off,total:f.file.size,data};
+    try{last=await apiPost(body)}catch(err){await new Promise(r=>setTimeout(r,2000));last=await apiPost(body)}
+    off=end;onPct(Math.round(off/f.file.size*100));
+  }
+  return last;
+}
 document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.target.checked;rerenderUp()}});
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
 /* ---------- Duplicate detection (difference hash, 64 bits) ---------- */
-const DUP_DIST=3;
+const DUP_DIST=1;
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src})}
 async function hashOf(src){
   const img=await loadImg(src),c=document.createElement("canvas");c.width=9;c.height=8;
@@ -1404,7 +1439,7 @@ function dist(a,b){if(!a||!b||a.length!==b.length)return 99;let n=0;for(let i=0;
 const sameDay=(a,b)=>!a||!b||a===b;
 function markDups(list){
   list.forEach(f=>{f.dup="";f.skip=false});
-  const ok=list.filter(f=>f.hash).sort((a,b)=>b.file.size-a.file.size);
+  const ok=list.filter(f=>f.hash&&!f.video).sort((a,b)=>b.file.size-a.file.size);
   const kept=[];
   for(const f of ok){
     if(S.photos.some(p=>dist(p.hash,f.hash)<=DUP_DIST&&sameDay(p.day,f.date))){f.dup="已在相簿";f.skip=true;continue}
@@ -1428,7 +1463,7 @@ function dupPanel(){
 }
 async function scanDups(){
   S.dup={busy:true,msg:"正在比對照片…",groups:[],keep:new Set()};render();
-  const need=S.photos.filter(p=>!p.hash),found={};
+  const need=S.photos.filter(p=>!p.hash&&p.type!=="video"),found={};
   for(let i=0;i<need.length;i+=8){
     S.dup.msg=`正在分析舊照片 ${Math.min(i+8,need.length)}/${need.length}…`;render();
     try{const j=await apiPost({action:"thumb",ids:need.slice(i,i+8).map(p=>p.fileId)});
@@ -1440,7 +1475,7 @@ async function scanDups(){
   for(const p of ps){if(used.has(p.id))continue;const g=[p];
     for(const q of ps)if(!used.has(q.id)&&q!==p&&q.day===p.day&&dist(p.hash,q.hash)<=DUP_DIST)g.push(q);
     if(g.length>1){g.forEach(x=>used.add(x.id));groups.push(g)}}
-  const miss=S.photos.filter(p=>!p.hash).length;
+  const miss=S.photos.filter(p=>!p.hash&&p.type!=="video").length;
   S.dup={busy:false,groups,keep:new Set(groups.map(g=>g[0].id)),sure:false,msg:miss?`沒有找到重複的照片（有 ${miss} 張讀不到，沒有比對）。`:""};
   render();
 }
@@ -1505,24 +1540,30 @@ document.addEventListener("submit",async e=>{
   ls.set("ise.me",by);S.uploading=true;
   const btn=e.target.querySelector("button[type=submit]");btn.disabled=true;
   const auto=S.autoDay,queue=S.files.filter(f=>!f.skip),failed=[];
-  if(!queue.length){msg.textContent="選的照片都是重複的，沒有要上傳的";msg.className="status err";S.uploading=false;btn.disabled=false;return}
-  for(const f of queue)if(auto&&f.date===undefined)f.date=await photoDate(f.file);
-  let done=0,next=0;const total=queue.length;
-  const show=()=>{btn.textContent=`上傳中 ${done+failed.length}/${total}…`};show();
+  if(!queue.length){msg.textContent="選的都是重複照片，沒有要上傳的";msg.className="status err";S.uploading=false;btn.disabled=false;return}
+  for(const f of queue)if(auto&&f.date===undefined)f.date=f.video?await videoDate(f.file):await photoDate(f.file);
+  let done=0,next=0,vpct="";const total=queue.length;
+  const show=()=>{btn.textContent=`上傳中 ${done+failed.length}/${total}${vpct}…`};show();
+  const pics=queue.filter(f=>!f.video),vids=queue.filter(f=>f.video);
   const one=async f=>{
     const d=auto&&f.date?f.date:day;
     const data=await shrink(f.file);const body={action:"photo",by,day:d,caption,data:data.split(",")[1],mime:"image/jpeg",hash:f.hash||""};
     try{return await apiPost(body)}catch(err){await new Promise(r=>setTimeout(r,1500));return apiPost(body)}
   };
-  const worker=async()=>{while(next<queue.length){const f=queue[next++];
+  const worker=async()=>{while(next<pics.length){const f=pics[next++];
     try{const j=await one(f);done++;if(j&&j.photos)S.photos=(j.photos||[]).map(normPhoto)}catch(err){failed.push(f)}
     show()}};
   await Promise.all([worker(),worker(),worker()]);
+  for(const f of vids){
+    try{const j=await uploadVideo(f,{by,day:auto&&f.date?f.date:day,caption},p=>{vpct=`（影片 ${p}%）`;show()});done++;if(j&&j.photos)S.photos=(j.photos||[]).map(normPhoto)}
+    catch(err){failed.push(f)}
+    vpct="";show();
+  }
   const fail=failed.length;
   const skipped=S.files.filter(f=>f.skip).length;
-  S.files.forEach(f=>{if(!failed.includes(f))URL.revokeObjectURL(f.url)});S.files=failed;S.uploading=false;
+  S.files.forEach(f=>{if(!failed.includes(f)&&f.url)URL.revokeObjectURL(f.url)});S.files=failed;S.uploading=false;
   await refreshPhotos();render();
-  const m=document.getElementById("upMsg");m.textContent=fail?`上傳 ${done} 張，${fail} 張失敗，已留在上面，再按一次「上傳照片」重傳`:`已上傳 ${done} 張`+(skipped?`，跳過 ${skipped} 張重複照片`:"");m.className="status "+(fail?"err":"ok");
+  const m=document.getElementById("upMsg");m.textContent=fail?`上傳 ${done} 個，${fail} 個失敗，已留在上面，再按一次「上傳」重傳`:`已上傳 ${done} 個`+(skipped?`，跳過 ${skipped} 張重複照片`:"");m.className="status "+(fail?"err":"ok");
 });
 document.addEventListener("click",async e=>{
   const t=e.target.closest("[data-delphoto]");if(!t)return;
