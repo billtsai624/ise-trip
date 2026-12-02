@@ -1425,7 +1425,7 @@ async function uploadVideo(f,meta,onPct){
 document.addEventListener("change",e=>{if(e.target.id==="pAuto"){S.autoDay=e.target.checked;rerenderUp()}});
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pv]");if(!t||S.uploading)return;const f=S.files[+t.dataset.pv];if(f&&f.dup){f.skip=!f.skip;rerenderUp()}});
 /* ---------- Duplicate detection (difference hash, 64 bits) ---------- */
-const DUP_DIST=1;
+const DUP_DIST=12;
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src})}
 async function hashOf(src){
   const img=await loadImg(src),c=document.createElement("canvas");c.width=9;c.height=8;
@@ -1453,7 +1453,7 @@ function dupSummary(){
 }
 function dupPanel(){
   const D=S.dup;
-  if(!D)return `<div class="dupbox"><div><b>清理重複照片</b><p class="sub" style="margin:2px 0 0">找出相簿裡幾乎一樣的照片，每組保留最早上傳的一張。</p></div><button class="btn" type="button" id="dupScan">找出重複照片</button></div>`;
+  if(!D)return `<div class="dupbox"><div><b>清理重複照片</b><p class="sub" style="margin:2px 0 0">找出相簿裡幾乎一樣的照片，看起來有點像的也會列出來，每組保留最早上傳的一張。</p></div><button class="btn" type="button" id="dupScan">找出重複照片</button></div>`;
   if(D.busy)return `<div class="dupbox"><b>清理重複照片</b><p class="status">${esc(D.msg)}</p></div>`;
   if(!D.groups.length)return `<div class="dupbox"><b>清理重複照片</b><p class="status ok">${esc(D.msg||"沒有找到重複的照片。")}</p><button class="btn mini" type="button" id="dupClose">關閉</button></div>`;
   const del=D.groups.flatMap(g=>g.filter(p=>!D.keep.has(p.id)));
